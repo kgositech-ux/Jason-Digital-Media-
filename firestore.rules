@@ -1,0 +1,374 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'howardmagan33@gmail.com' ||
+        request.auth.token.email == 'servicewebsites6@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 160 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidSocialPlatform(platform) {
+      return platform in ['Instagram', 'YouTube', 'LinkedIn', 'X / Twitter', 'TikTok', 'Facebook', 'Google Search', 'Referral'];
+    }
+
+    function isValidLeadStatus(status) {
+      return status in ['New', 'Contacted', 'Qualified', 'Converted'];
+    }
+
+    function isValidProductCategory(cat) {
+      return cat in ['Ebooks', 'Templates', 'PDFs', 'Bundles'];
+    }
+
+    function isValidBlogTopic(topic) {
+      return topic in ['Digital Publishing', 'Design Systems', 'Creator Growth', 'Workflows'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'company', 'roleTitle', 'bio', 'photoURL', 'newsletterOptIn', 'chatAlerts', 'joinedAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 100)
+        && isValidEmail(data.email)
+        && (!('phone' in data) || isValidString(data.phone, 0, 40))
+        && (!('company' in data) || isValidString(data.company, 0, 100))
+        && (!('roleTitle' in data) || isValidString(data.roleTitle, 0, 100))
+        && (!('bio' in data) || isValidString(data.bio, 0, 400))
+        && (!('photoURL' in data) || isValidString(data.photoURL, 0, 500))
+        && (!('newsletterOptIn' in data) || data.newsletterOptIn is bool)
+        && (!('chatAlerts' in data) || data.chatAlerts is bool)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'roleTitle', 'joinedAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 100)
+        && (!('roleTitle' in data) || isValidString(data.roleTitle, 0, 100))
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['name', 'phone', 'email', 'socialPlatform', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'phone', 'email', 'socialPlatform', 'status', 'notes', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.phone, 3, 40)
+        && isValidEmail(data.email)
+        && isValidSocialPlatform(data.socialPlatform)
+        && isValidLeadStatus(data.status)
+        && (!('notes' in data) || isValidString(data.notes, 0, 500))
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['title', 'category', 'price', 'formatSpec', 'pagesOrItems', 'summary', 'description', 'imageUrl', 'highlights', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'price', 'formatSpec', 'pagesOrItems', 'summary', 'description', 'imageUrl', 'highlights', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidString(data.title, 1, 140)
+        && isValidProductCategory(data.category)
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && isValidString(data.formatSpec, 1, 80)
+        && isValidString(data.pagesOrItems, 1, 60)
+        && isValidString(data.summary, 1, 400)
+        && isValidString(data.description, 1, 2000)
+        && isValidString(data.imageUrl, 1, 500)
+        && data.highlights is list && data.highlights.size() >= 1 && data.highlights.size() <= 6 && data.highlights[0] is string
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll(['title', 'topic', 'authorName', 'readTime', 'excerpt', 'content', 'imageUrl', 'publishedDate', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'topic', 'authorName', 'readTime', 'excerpt', 'content', 'imageUrl', 'publishedDate', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidString(data.title, 1, 160)
+        && isValidBlogTopic(data.topic)
+        && isValidString(data.authorName, 1, 100)
+        && isValidString(data.readTime, 1, 30)
+        && isValidString(data.excerpt, 1, 400)
+        && isValidString(data.content, 1, 8000)
+        && isValidString(data.imageUrl, 1, 500)
+        && isValidString(data.publishedDate, 1, 40)
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll(['userId', 'userName', 'status', 'lastMessage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'status', 'lastMessage', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidString(data.userName, 1, 120)
+        && data.status in ['Open', 'Resolved']
+        && isValidString(data.lastMessage, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['threadId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['threadId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && isValidId(data.threadId)
+        && isValidId(data.senderId)
+        && isValidString(data.senderName, 1, 120)
+        && data.senderRole in ['customer', 'admin']
+        && isValidString(data.text, 1, 1000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['userId', 'customerName', 'totalAmount', 'itemTitles', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'customerName', 'totalAmount', 'itemTitles', 'status', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidString(data.customerName, 1, 120)
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000
+        && data.itemTitles is list && data.itemTitles.size() >= 1 && data.itemTitles.size() <= 10 && data.itemTitles[0] is string
+        && data.status in ['Completed', 'Refunded']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Self-managed User Profiles (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'company', 'roleTitle', 'bio', 'photoURL', 'newsletterOptIn', 'chatAlerts', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 2. Non-PII Member Summaries (Who Just Joined)
+    match /users_public/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPublic(incoming())
+        && incoming().uid == userId
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserPublic(incoming())
+        && incoming().uid == existing().uid
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleTitle', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 3. Leads CRM
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(leadId)
+        && isVerifiedUser()
+        && isValidLead(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(leadId)
+        && isVerifiedUser()
+        && isValidLead(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && existing().status != 'Converted' && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'socialPlatform', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(leadId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    // 4. Digital Products Catalog (Non-PII Public Storefront)
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId)
+        && isAdmin()
+        && isValidProduct(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isAdmin()
+        && isValidProduct(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'price', 'formatSpec', 'pagesOrItems', 'summary', 'description', 'imageUrl', 'highlights', 'updatedAt']);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // 5. Modern Blog Posts (Non-PII Public Journal)
+    match /posts/{postId} {
+      allow get: if isValidId(postId);
+      allow list: if true;
+      allow create: if isValidId(postId)
+        && isAdmin()
+        && isValidBlogPost(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId)
+        && isAdmin()
+        && isValidBlogPost(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'authorName', 'readTime', 'excerpt', 'content', 'imageUrl', 'publishedDate', 'updatedAt']);
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    // 6. Live Chat Threads & Messages (Master Gate)
+    match /chatThreads/{threadId} {
+      allow get: if isValidId(threadId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(threadId)
+        && isVerifiedUser()
+        && isValidChatThread(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(threadId)
+        && isVerifiedUser()
+        && isValidChatThread(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && existing().status != 'Resolved' && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']))
+        );
+      allow delete: if isValidId(threadId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(threadId) && isValidId(messageId) && (
+          isAdmin() ||
+          (isVerifiedUser() && get(/databases/$(database)/documents/chatThreads/$(threadId)).data.userId == request.auth.uid)
+        );
+        allow list: if isValidId(threadId) && (
+          isAdmin() ||
+          (isVerifiedUser() && get(/databases/$(database)/documents/chatThreads/$(threadId)).data.userId == request.auth.uid)
+        );
+        allow create: if isValidId(threadId) && isValidId(messageId)
+          && isVerifiedUser()
+          && isValidChatMessage(incoming())
+          && incoming().threadId == threadId
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            (isAdmin() && incoming().senderRole == 'admin') ||
+            (incoming().senderRole == 'customer' && get(/databases/$(database)/documents/chatThreads/$(threadId)).data.userId == request.auth.uid)
+          );
+        allow update, delete: if isValidId(threadId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    // 7. Orders
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(orderId)
+        && isVerifiedUser()
+        && isValidOrder(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Completed'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(orderId)
+        && isAdmin()
+        && isValidOrder(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // 8. Admin Registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminRecord(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminRecord(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+  }
+}

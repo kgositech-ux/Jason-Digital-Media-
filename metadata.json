@@ -1,0 +1,6 @@
+{
+  "name": "Jason Digital Media",
+  "description": "Digital publishing studio, modern editorial blog, digital product store for ebooks, templates, and PDFs, live chat, and Firebase lead CRM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
